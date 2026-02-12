@@ -1,0 +1,80 @@
+EXPLICACAO DO PROJETO (TABELAS, CONTROLLERS, ROTAS E ARQUIVOS CRIADOS)
+
+1) POR QUE EXISTEM routes/api.php, routes/web.php, routes/console.php
+- api.php: rotas REST stateless (sem sessao/cookie/CSRF). Ideal para tokens (Sanctum). Aqui ficam endpoints /api/v1/.
+- web.php: rotas com sessao, cookies e CSRF. Usado para paginas web tradicionais (Blade).
+- console.php: comandos do Artisan (CLI). Rotas/definicoes de comandos de terminal.
+Motivo: separar responsabilidades, aplicar middleware correto, manter organizacao e seguranca. Colocar tudo no app.php misturaria concerns e pode causar middleware incorreto em APIs.
+
+2) TABELAS DO BANCO (CRIADAS POR MIGRATIONS)
+- stores: representa cada loja (tenant). Campos: id, name, slug, timestamps.
+- users: usuarios da aplicacao. Foi adicionado store_id para isolar o tenant e relacionar ao Store.
+- products: produtos de cada loja. Campos: store_id, sku, name, price, stock.
+- customers: clientes por loja. Campos: store_id, name, email.
+- sales: venda por loja. Campos: store_id, user_id, customer_id, total, status.
+- sale_items: itens de uma venda. Campos: store_id, sale_id, product_id, qty, unit_price.
+- personal_access_tokens: tokens do Sanctum.
+- permissions/roles/model_has_roles/model_has_permissions/role_has_permissions: tabelas do Spatie Permission.
+- cache, jobs: tabelas base do Laravel.
+
+3) CONTROLLERS (BACKEND)
+- AuthController: login com Sanctum. Retorna token e usuario.
+- SalesController: lista vendas, cria venda (transacao/estoque) e dispara exportacao de relatorio.
+- ProductsController: lista e cria produtos (Admin apenas).
+- CustomersController: lista e cria clientes (Admin ou Vendedor).
+- DashboardController: resumo cacheado do dashboard (total de vendas, receita, estoque baixo, ultimas vendas).
+
+4) ROTAS (BACKEND)
+Base: /api/v1
+- POST /login -> AuthController@login
+- GET /dashboard -> DashboardController@summary (auth:sanctum)
+- GET /sales -> SalesController@index (auth:sanctum + role Admin|Vendedor)
+- POST /sales -> SalesController@store (auth:sanctum + role Admin|Vendedor)
+- POST /reports/sales -> SalesController@export (auth:sanctum + role Admin|Vendedor)
+- GET /products -> ProductsController@index (auth:sanctum + role Admin)
+- POST /products -> ProductsController@store (auth:sanctum + role Admin)
+- GET /customers -> CustomersController@index (auth:sanctum + role Admin|Vendedor)
+- POST /customers -> CustomersController@store (auth:sanctum + role Admin|Vendedor)
+
+5) ARQUIVOS CRIADOS E MOTIVO
+Backend (Laravel)
+- app/Support/CurrentStore.php: guarda o store_id atual durante a requisicao.
+- app/Models/Concerns/BelongsToStore.php: aplica GlobalScope por store_id e preenche store_id automaticamente.
+- app/Http/Middleware/SetCurrentStore.php: define store atual e configura teams do Spatie.
+- app/Models/Store.php: modelo de loja (tenant).
+- app/Models/Product.php: modelo de produto.
+- app/Models/Customer.php: modelo de cliente.
+- app/Models/Sale.php: modelo de venda.
+- app/Models/SaleItem.php: modelo de item de venda.
+- app/Models/User.php: inclui Sanctum, Roles e relacao com Store.
+- app/Actions/Sales/CreateSaleAction.php: regra transacional para criar venda e debitar estoque.
+- app/Jobs/ExportSalesReportJob.php: gera PDF e envia email em background.
+- app/Mail/SalesReportReady.php: email com PDF anexado.
+- resources/views/reports/sales.blade.php: template do PDF.
+- resources/views/emails/sales-report.blade.php: template do email.
+- app/Http/Controllers/Api/V1/AuthController.php: login.
+- app/Http/Controllers/Api/V1/SalesController.php: vendas e relatorio.
+- app/Http/Controllers/Api/V1/ProductsController.php: produtos.
+- app/Http/Controllers/Api/V1/CustomersController.php: clientes.
+- app/Http/Controllers/Api/V1/DashboardController.php: resumo cacheado.
+- routes/api.php: rotas da API.
+- bootstrap/app.php: registra rotas API e middleware de roles.
+- database/migrations/*: cria tabelas de stores, products, customers, sales, sale_items e store_id em users.
+- database/seeders/DatabaseSeeder.php: dados de teste ricos (lojas, usuarios, produtos, clientes, vendas).
+
+Frontend (Vue)
+- src/router/index.js: rotas do SPA.
+- src/services/api.js: cliente axios com token.
+- src/views/LoginView.vue: tela de login.
+- src/views/DashboardView.vue: dashboard inicial.
+- src/views/ProductsView.vue: CRUD basico de produtos.
+- src/views/CustomersView.vue: CRUD basico de clientes.
+- src/views/SalesView.vue: cria vendas e lista.
+- src/App.vue: layout e navegacao.
+- src/main.js: bootstrap do app.
+- src/style.css: tema e estilos.
+
+Observacao
+- Separar rotas em arquivos evita misturar middlewares errados e melhora manutencao.
+- A API e stateless, por isso fica em api.php.
+- Web e console possuem comportamentos diferentes e nao devem ser misturados com API.

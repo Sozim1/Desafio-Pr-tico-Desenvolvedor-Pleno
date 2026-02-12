@@ -1,0 +1,18 @@
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+
+# Env & secrets
+backend/.env
+backend/.env.*
+
+# Node
+frontend/node_modules/
+frontend/dist/
+
+# Laravel
+backend/vendor/
+backend/storage/
+backend/public/build/
+backend/public/hot/
